@@ -1,0 +1,92 @@
+# ledsec configuration. Installed to /etc/ledsec/config.yaml.
+# Every key below is optional; anything omitted falls back to the built-in
+# defaults in ledsec/config.py.
+
+display:
+  # Two 64x64 panels chained left-to-right = one 128x64 canvas.
+  rows: 64
+  cols: 64
+  chain_length: 2
+  parallel: 1
+
+  # regular        - panels wired straight to the GPIO header
+  # adafruit-hat   - Adafruit RGB Matrix HAT / Bonnet
+  # adafruit-hat-pwm - same board with the PWM quality mod (pin 4 -> 18)
+  hardware_mapping: regular
+
+  # Raise if the display glitches or shows stray pixels. Pi 3: 2, Pi 4: 4,
+  # Pi 5: 5. Lower is faster; go as low as stays clean.
+  gpio_slowdown: 4
+
+  # 11 bits gives noticeably smoother dark gradients than the default 11->8,
+  # at a small refresh-rate cost. Drop to 9 or 10 if you see flicker.
+  pwm_bits: 11
+  pwm_lsb_nanoseconds: 130
+
+  # 40-60 is a comfortable indoor level. Anything above 70 on a 128x64 is
+  # genuinely hard to look at from a desk.
+  brightness: 55
+
+  # Pin the refresh rate so it does not drift with scene complexity; drifting
+  # refresh is the usual cause of visible shimmer on camera and in peripheral
+  # vision.
+  limit_refresh_hz: 150
+
+  # Extra software gamma. The library already applies a CIE1931 curve, so
+  # leave at 1.0 unless your panels are unusually dark.
+  gamma: 1.0
+
+  # Set 180 if the panels end up mounted upside down.
+  rotate: 0
+
+runtime:
+  fps: 60
+  scene_seconds: 20          # default hold for screens that do not scroll
+  min_scene_seconds: 10
+  max_scene_seconds: 45
+  transition_ms: 700
+  transition: crossfade      # crossfade | push | fade_black
+  ticker: true
+  ticker_speed: 26.0         # pixels per second
+  splash_seconds: 2.5
+
+  # Dim automatically overnight. Times are local to the Pi.
+  night_mode:
+    enabled: true
+    start: "22:30"
+    end: "07:00"
+    brightness: 22
+
+# Screen order. Remove or reorder freely.
+scenes:
+  - appsec_pulse
+  - oss_vulns
+  - new_kev
+  - exploit_risk
+  - cwe_trends
+  - threat_of_day
+
+data:
+  cache_dir: /var/lib/ledsec/cache
+  refresh_seconds: 900       # 15 minutes; all upstreams are fine with this
+  retry_seconds: 60
+  http_timeout: 20
+  user_agent: "ledsec/1.0 LED status board"
+
+  # Optional. A classic PAT with no scopes lifts the GitHub advisory API from
+  # 60 to 5000 requests/hour. Not required at a 15 minute refresh.
+  github_token: ""
+
+  # NVD is only consulted for CWE trends, and is off by default because the
+  # unauthenticated rate limit is punishing. Get a free key at
+  # https://nvd.nist.gov/developers/request-an-api-key
+  enable_nvd: false
+  nvd_api_key: ""
+
+  feeds:
+    - https://www.cisa.gov/cybersecurity-advisories/all.xml
+    - https://feeds.feedburner.com/TheHackersNews
+    - https://www.bleepingcomputer.com/feed/
+    - https://portswigger.net/research/rss
+
+log_level: INFO
