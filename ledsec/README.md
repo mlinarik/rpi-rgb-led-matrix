@@ -164,6 +164,48 @@ python -m ledsec --fetch-once                       # hit the real feeds, print 
 `--demo` uses bundled sample payloads shaped exactly like the live ones, so
 anything that renders in preview renders the same on the panels.
 
+## Running in Docker
+
+There's a fourth display backend, `web`, for exactly this: it serves the
+board as an MJPEG stream instead of driving GPIO, so it works in a container
+with no attached hardware. It renders a thin bezel gutter between the two
+64px halves so the preview still reads as two chained panels.
+
+```bash
+docker compose up          # build + run, then open http://localhost:8080
+```
+
+or without Compose:
+
+```bash
+docker build -t ledsec .
+docker run --rm -p 8080:8080 -e LEDSEC_DEMO=true ledsec
+```
+
+Everything is controlled through environment variables (see
+`docker-entrypoint.sh`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LEDSEC_DEMO` | `false` | `true` uses bundled sample data, no outbound network |
+| `LEDSEC_OFFLINE` | `false` | `true` skips the background fetch thread entirely |
+| `LEDSEC_PORT` | `8080` | port the MJPEG server listens on |
+| `LEDSEC_SCALE` | `6` | pixel scale of the preview image |
+| `LEDSEC_FPS` | `30` | render rate — lower than the panel default since a browser tab doesn't need 60fps |
+| `LEDSEC_SCENE` | *(unset)* | lock the board to one screen, e.g. `new_kev` |
+| `LEDSEC_BRIGHTNESS` | *(unset)* | override brightness (cosmetic only in `web` mode) |
+| `LEDSEC_CACHE_DIR` | `/data/cache` | where fetched feed JSON is cached; mount a volume here to persist it |
+| `LEDSEC_CONFIG` | `/etc/ledsec/config.yaml` | mount your own file over this path to override scene order, feeds, etc. |
+
+The image never builds or imports the `rgbmatrix` hardware bindings — the
+`matrix` backend imports that module lazily inside its own constructor, so a
+container that only ever selects `--display web` has no dependency on it.
+Health is exposed at `/healthz` and wired into `HEALTHCHECK`; a single
+current frame is available at `/frame.jpg` for scripts or monitoring.
+
+Published to `harbor.mlinarik.com/mlinarik/ledsec` as `:latest` and pinned
+version tags (e.g. `:1.0.0`, matching `ledsec/__init__.py`).
+
 ## Layout
 
 ```

@@ -3,6 +3,7 @@
     sudo python -m ledsec --config /etc/ledsec/config.yaml      # the panels
     python -m ledsec --demo --display terminal                  # desktop preview
     python -m ledsec --demo --display gif --out board.gif --seconds 90
+    python -m ledsec --demo --display web --port 8080            # browse to localhost:8080
 """
 from __future__ import annotations
 
@@ -21,10 +22,12 @@ def parse_args(argv=None):
     p.add_argument("--config", "-c", default="/etc/ledsec/config.yaml",
                    help="YAML config path (defaults are used if missing)")
     p.add_argument("--display", "-d", default="matrix",
-                   choices=["matrix", "terminal", "gif", "null"],
+                   choices=["matrix", "terminal", "gif", "web", "null"],
                    help="output backend")
     p.add_argument("--out", default="preview.gif", help="output file for --display gif")
-    p.add_argument("--scale", type=int, default=4, help="pixel scale for --display gif")
+    p.add_argument("--scale", type=int, default=None,
+                   help="pixel scale for --display gif/web (default 4 for gif, 6 for web)")
+    p.add_argument("--port", type=int, default=8080, help="port for --display web")
     p.add_argument("--seconds", type=float, default=None, help="stop after N seconds")
     p.add_argument("--scene", default=None, help="lock the board to one screen")
     p.add_argument("--demo", action="store_true", help="use bundled sample data, no network")
@@ -33,6 +36,7 @@ def parse_args(argv=None):
                    help="fetch every source once, print a summary and exit")
     p.add_argument("--brightness", type=int, default=None, help="override panel brightness")
     p.add_argument("--fps", type=int, default=None, help="override target frame rate")
+    p.add_argument("--cache-dir", default=None, help="override the data cache directory")
     p.add_argument("--log-level", default=None)
     return p.parse_args(argv)
 
@@ -49,6 +53,8 @@ def main(argv=None) -> int:
         cfg.set("display.brightness", args.brightness)
     if args.fps is not None:
         cfg.set("runtime.fps", args.fps)
+    if args.cache_dir is not None:
+        cfg.set("data.cache_dir", args.cache_dir)
     if args.display != "matrix":
         # Previews should show the palette as designed, not a dimmed panel.
         cfg.set("display.brightness", 100)
@@ -56,8 +62,12 @@ def main(argv=None) -> int:
     if args.fetch_once:
         return _fetch_once(cfg)
 
+    scale = args.scale
+    if scale is None:
+        scale = 6 if args.display == "web" else 4
+
     demo_data = demo_mod.build() if args.demo else None
-    display = display_mod.build(cfg, args.display, path=args.out, scale=args.scale)
+    display = display_mod.build(cfg, args.display, path=args.out, scale=scale, port=args.port)
 
     app = App(cfg, display, demo_data=demo_data, only_scene=args.scene,
               offline=args.offline or args.demo)
