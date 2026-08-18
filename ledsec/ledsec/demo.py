@@ -61,9 +61,10 @@ def build(seed: int = 7) -> dict:
     kev = {
         "total": 1387, "catalog_version": today.strftime("%Y.%m.%d"),
         "released": now.isoformat(), "recent": kev_recent,
-        "added_24h": 2, "added_7d": 6, "added_30d": 19,
+        "added_24h": 2, "added_7d": 6, "added_30d": 19, "added_365d": 187,
         "ransomware_total": 412, "overdue": 27,
         "daily": [rng.choice([0, 0, 1, 1, 2, 3]) for _ in range(30)],
+        "monthly": [rng.randint(8, 26) for _ in range(12)],
     }
 
     items = []
@@ -83,12 +84,25 @@ def build(seed: int = 7) -> dict:
                   ("CWE-502", 14), ("CWE-1333", 11), ("CWE-89", 9)]
 
     advisories = {
-        "items": items, "fetched": len(items), "count_24h": 14, "count_7d": 63,
+        "items": items, "fetched": len(items),
+        "count_24h": 14, "count_7d": 63, "count_30d": 291,
         "crit_high_pct": 58,
         "by_severity": {"CRITICAL": 12, "HIGH": 25, "MODERATE": 20, "LOW": 6},
         "by_ecosystem": [("npm", 24), ("pip", 15), ("maven", 9), ("go", 7)],
         "cwe_counts": cwe_counts, "cwe_names": {},
         "daily": [rng.randint(6, 22) for _ in range(14)],
+        "windows": {
+            "24h": {"count": 14, "crit_high_pct": 64,
+                    "series": [rng.randint(0, 3) for _ in range(24)]},
+            "7d": {"count": 63, "crit_high_pct": 58,
+                   "series": [rng.randint(4, 16) for _ in range(7)]},
+            "30d": {"count": 291, "crit_high_pct": 54,
+                    "series": [rng.randint(4, 18) for _ in range(30)]},
+            "1y": {"count": 3648, "crit_high_pct": 51,
+                   "series": [rng.randint(210, 380) for _ in range(12)]},
+        },
+        "year": {"count": 3648, "monthly": [rng.randint(210, 380) for _ in range(12)],
+                 "crit_high_pct": 51, "fetched_at": now.timestamp(), "partial": False},
     }
 
     top = []

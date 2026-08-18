@@ -22,6 +22,12 @@ fi
 if [ -n "${LEDSEC_BRIGHTNESS:-}" ]; then
   args="$args --brightness ${LEDSEC_BRIGHTNESS}"
 fi
+if [ -n "${LEDSEC_PULSE_WINDOWS:-}" ]; then
+  args="$args --pulse-windows ${LEDSEC_PULSE_WINDOWS}"
+fi
+# LEDSEC_GITHUB_TOKEN / LEDSEC_GITHUB_TOKEN_FILE are read straight from the
+# environment by the app. Deliberately NOT forwarded as a CLI flag: an argv
+# token shows up in `ps` and in `docker inspect`.
 
 # shellcheck disable=SC2086
 exec python -m ledsec $args "$@"

@@ -68,6 +68,16 @@ class MatrixDisplay(Display):
         if d.get("limit_refresh_hz"):
             opts.limit_refresh_rate_hz = d["limit_refresh_hz"]
 
+        # Pi 5 only: 0 = RP1 RIO backend (faster, more CPU), 1 = RP1 PIO
+        # (very low CPU). Ignored on Pi 4 and older, and absent on library
+        # builds predating Pi 5 support - hence the guard rather than a
+        # straight assignment.
+        if hasattr(opts, "rp1_pio"):
+            opts.rp1_pio = int(d.get("rp1_pio", 0))
+        elif int(d.get("rp1_pio", 0)):
+            log.warning("rp1_pio requested but this build of rpi-rgb-led-matrix "
+                        "predates Pi 5 support; update /opt/rpi-rgb-led-matrix")
+
         self.matrix = RGBMatrix(options=opts)
         self.canvas = self.matrix.CreateFrameCanvas()
         self.width = d["cols"] * d["chain_length"]

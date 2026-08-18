@@ -7,3 +7,8 @@ cache/
 _cache/
 preview.gif
 shots.png
+
+# Local secrets - never commit
+.env
+github_token.txt
+*.token

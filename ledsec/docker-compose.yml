@@ -8,15 +8,36 @@ services:
       - "8080:8080"
     environment:
       # Bundled sample data, no outbound network - good for a first look.
-      # Set to "false" to pull the real CISA/GitHub/EPSS/RSS feeds instead.
-      LEDSEC_DEMO: "true"
+      # Set LEDSEC_DEMO=false in .env to pull the real CISA/GitHub/EPSS/RSS
+      # feeds. A token only does anything once this is false.
+      LEDSEC_DEMO: "${LEDSEC_DEMO:-true}"
       LEDSEC_PORT: "8080"
       LEDSEC_SCALE: "6"
       LEDSEC_FPS: "30"
       LEDSEC_LOG_LEVEL: "INFO"
+      # AppSec Pulse steps through these windows. Drop "1y" if you run without
+      # a token - it needs ~120 GitHub requests and is skipped automatically.
+      LEDSEC_PULSE_WINDOWS: "24h,7d,30d,1y"
+      # Unlocks the 1y window against live data. Put it in a .env file next
+      # to this one (cp .env.example .env) rather than editing it in here -
+      # .env is gitignored, this file is not.
+      LEDSEC_GITHUB_TOKEN: "${LEDSEC_GITHUB_TOKEN:-}"
+      LEDSEC_NVD_API_KEY: "${LEDSEC_NVD_API_KEY:-}"
     volumes:
       - ledsec-cache:/data/cache
     restart: unless-stopped
+
+    # Prefer a real secret over an env var if your runtime supports it: the
+    # value then never appears in `docker inspect`. Uncomment both blocks and
+    # drop the token in ./github_token.txt.
+    # environment:
+    #   LEDSEC_GITHUB_TOKEN_FILE: /run/secrets/github_token
+    # secrets:
+    #   - github_token
+
+# secrets:
+#   github_token:
+#     file: ./github_token.txt
 
 volumes:
   ledsec-cache:

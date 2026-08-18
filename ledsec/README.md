@@ -11,9 +11,9 @@ data, and runs unattended.
 ```
 +--------------------------------+--------------------------------+
 |  APPSEC PULSE            oooooo|  panel 1        panel 2        |
-|  ADVISORIES 24H | NEW KEV 7D   |  64x64          64x64          |
-|  84             | 4            |  = one 128x64 canvas           |
-|  CRIT/HIGH      | 14-DAY VOL   |                                |
+|  ADVISORIES 7D  | NEW KEV 7D   |  64x64          64x64          |
+|  93             | 4            |  = one 128x64 canvas           |
+|  CRIT/HIGH 51%  | 7-DAY VOLUME |  window steps 24h>7d>30d>1y    |
 +--------------------------------+--------------------------------+
 |  KEV CVE-2026-8037 Progress LoadMaster * EPSS 99.3% * ...       |
 +-----------------------------------------------------------------+
@@ -23,7 +23,7 @@ data, and runs unattended.
 
 | # | Screen | Shows | Source |
 |---|--------|-------|--------|
-| 1 | **APPSEC PULSE** | Advisories in 24h, new KEV this week, critical/high share, 14-day volume sparkline | GitHub Advisory DB + CISA |
+| 1 | **APPSEC PULSE** | Advisory count, new KEV, critical/high share and a volume sparkline — stepping through **24h → 7d → 30d → 1y** | GitHub Advisory DB + CISA |
 | 2 | **OSS / PACKAGE VULNS** | Newest reviewed package advisories: ecosystem, package, CVSS, affected range | GitHub Advisory DB |
 | 3 | **NEW KEV** | Cards for the newest CISA Known Exploited entries, with remediation due date and ransomware flag | CISA KEV catalog |
 | 4 | **EXPLOIT RISK** | EPSS probability of exploitation for the CVEs landing right now, ranked | FIRST.org EPSS |
@@ -39,7 +39,8 @@ All are public and need no account. Refresh is every 15 minutes by default.
 
 - **CISA KEV** — `cisa.gov/.../known_exploited_vulnerabilities.json`
 - **GitHub Advisory Database** — `api.github.com/advisories` (60 req/hr
-  unauthenticated, which is far more than this needs; add a token to raise it)
+  unauthenticated, enough for the 24h/7d/30d windows; a token raises it to
+  5000/hr and unlocks the 1y window — see *Pulse time windows*)
 - **FIRST EPSS** — `api.first.org/data/v1/epss`
 - **NVD** — optional, off by default, for a broader CWE histogram
 - **RSS** — CISA advisories, The Hacker News, BleepingComputer, PortSwigger
@@ -51,14 +52,21 @@ network never leaves a blank panel.
 
 ## Hardware
 
-- Raspberry Pi 4 or 3B+ (a Pi Zero 2 W works if you drop `fps` to 40). The
-  upstream matrix library does not support the Pi 5's GPIO controller — check
-  hzeller/rpi-rgb-led-matrix before buying one for this.
+- Raspberry Pi 4 or 3B+ (a Pi Zero 2 W works if you drop `fps` to 40).
+  **Pi 5 works too** — upstream added RP1 support; set `display.rp1_pio` to
+  `0` (RIO, faster) or `1` (PIO, very low CPU). Note that on a Pi 5 in RIO
+  mode `gpio_slowdown` can behave in reverse, so start at 2 and adjust.
 - 2 × 64x64 HUB75E panels (5 address lines, A–E), chained: **panel 1 OUT → panel
   2 IN**, with the Pi on panel 1's IN.
 - An [Adafruit RGB Matrix Bonnet or HAT](https://www.adafruit.com/product/3211)
   is strongly recommended over hand-wiring. If you hand-wire, follow
   `wiring.md` in the matrix library.
+- **The `E` address line.** 64x64 panels need a fifth address line (`E`) that
+  32x32 panels do not, and the Adafruit HAT/Bonnet does **not** connect it out
+  of the box. You have to solder the jumper on the board — the pad marked
+  `E`, bridged to GPIO 8 (or GPIO 4 on some revisions; match whichever pad
+  your board labels). Skip this and the panels light up but the bottom half of
+  each is garbled or mirrored. This is the single most common 64x64 failure.
 - **Power:** each 64x64 panel can pull ~4 A at 5 V, so budget a 5 V 10 A supply.
   Power both panels directly from that supply — never through the Pi's header —
   and tie the grounds together. This board's palette is deliberately dim, so
@@ -102,6 +110,7 @@ display:
 
 runtime:
   scene_seconds: 20           # hold time for non-scrolling screens
+  pulse_windows: ["24h", "7d", "30d", "1y"]   # pulse screen steps these
   transition_ms: 700          # crossfade | push | fade_black
   ticker_speed: 26.0          # pixels per second
   night_mode:
@@ -193,6 +202,10 @@ Everything is controlled through environment variables (see
 | `LEDSEC_SCALE` | `6` | pixel scale of the preview image |
 | `LEDSEC_FPS` | `30` | render rate — lower than the panel default since a browser tab doesn't need 60fps |
 | `LEDSEC_SCENE` | *(unset)* | lock the board to one screen, e.g. `new_kev` |
+| `LEDSEC_PULSE_WINDOWS` | `24h,7d,30d,1y` | time windows the pulse screen steps through |
+| `LEDSEC_GITHUB_TOKEN` | *(unset)* | raises the advisory rate limit; required for the `1y` window |
+| `LEDSEC_GITHUB_TOKEN_FILE` | *(unset)* | path to a file holding the token — for Docker secrets; keeps it out of `docker inspect` |
+| `LEDSEC_NVD_API_KEY` | *(unset)* | only used when `data.enable_nvd` is on |
 | `LEDSEC_BRIGHTNESS` | *(unset)* | override brightness (cosmetic only in `web` mode) |
 | `LEDSEC_CACHE_DIR` | `/data/cache` | where fetched feed JSON is cached; mount a volume here to persist it |
 | `LEDSEC_CONFIG` | `/etc/ledsec/config.yaml` | mount your own file over this path to override scene order, feeds, etc. |
@@ -205,6 +218,93 @@ current frame is available at `/frame.jpg` for scripts or monitoring.
 
 Published to `harbor.mlinarik.com/mlinarik/ledsec` as `:latest` and pinned
 version tags (e.g. `:1.0.0`, matching `ledsec/__init__.py`).
+
+## Adding a GitHub token
+
+Only needed for the **1y** pulse window (see below). Create one at
+<https://github.com/settings/tokens> — a *classic* token with **no scopes
+ticked** is enough, since the advisory API is public and the token only lifts
+the rate limit from 60 to 5000 requests/hour.
+
+Pick whichever spot matches how you run it:
+
+**On the Pi** — `/etc/ledsec/ledsec.env`, created by the installer as
+root-only `0600`. This is why secrets live there instead of in `config.yaml`:
+the config stays safe to copy around, diff, and paste into a bug report.
+
+```bash
+sudo nano /etc/ledsec/ledsec.env      # LEDSEC_GITHUB_TOKEN=ghp_...
+sudo systemctl restart ledsec
+```
+
+**In Docker** — a `.env` file next to `docker-compose.yml`, which Compose
+reads automatically and which is gitignored:
+
+```bash
+cp .env.example .env                  # then fill in LEDSEC_GITHUB_TOKEN
+docker compose up -d
+```
+
+**As a real secret** — anywhere a token is delivered as a file, point
+`LEDSEC_GITHUB_TOKEN_FILE` at it and the value never lands in an env var at
+all. `docker-compose.yml` carries a commented Docker-secrets example.
+
+```bash
+docker run -e LEDSEC_GITHUB_TOKEN_FILE=/run/secrets/github_token ...
+```
+
+**In the config file** — `data.github_token` in `config.yaml` still works and
+is fine for a private box. The installer chmods it `0640`.
+
+Precedence is `--github-token` → `LEDSEC_GITHUB_TOKEN_FILE` →
+`LEDSEC_GITHUB_TOKEN` → `config.yaml`. The `--github-token` flag exists for
+quick one-off runs but is the *least* private option — an argv token is
+visible to anyone who can run `ps`.
+
+Whichever you choose, the board says so on startup, so a token that quietly
+failed to load is obvious rather than showing up as a mysteriously missing
+window:
+
+```
+GitHub token: loaded from LEDSEC_GITHUB_TOKEN_FILE - advisory limit 5000/hr, 1y pulse window enabled
+GitHub token: not set - advisory limit 60/hr, 1y pulse window disabled. Set ...
+```
+
+## Pulse time windows
+
+The AppSec Pulse screen holds each time window for ~4 s, then glides one panel
+across to the next: **24h → 7d → 30d → 1y**. Every tile relabels with the
+window, so the numbers are never ambiguous about what they cover.
+
+All counts are exact rather than sampled — both advisory walks stop when they
+read past their window instead of at a fixed page budget. KEV is exact for
+free at every window, since the catalog carries every `dateAdded` back to 2021
+in the single JSON the board already downloads.
+
+Advisory volume is the constraint. GitHub publishes ~30 reviewed advisories a
+day, so:
+
+| Window | Cost | Available without a token? |
+|---|---|---|
+| 24h / 7d | shares the base walk | yes |
+| 30d | ~10 requests per refresh | yes |
+| 1y | ~120 requests, every 12 h | **no — needs `github_token`** |
+
+A year is ~11,700 records. That cannot fit in GitHub's 60 requests/hour
+anonymous ceiling, and attempting it would starve the base walk and take the
+other three windows down with it — so `data.advisory_year: auto` walks it only
+when a token is configured. With a token (5000/hour) it is free. Force it with
+`always`, disable it with `never`.
+
+If a walk is cut short for any reason, the affected window is **dropped rather
+than shown short** — an under-count on a wall board is worse than three
+windows instead of four. The same applies at boot: windows appear as their
+data lands.
+
+> **Note:** GitHub's `/advisories` endpoint ignores the `page` parameter —
+> requesting page 1 and page 2 returns the identical 100 records. All walks
+> here follow the `Link` header cursor instead. Paginating this endpoint with
+> `page=` silently double-counts.
 
 ## Layout
 
@@ -232,6 +332,8 @@ screen never has to know which API a number came from.
 | Symptom | Fix |
 |---|---|
 | Flicker or shimmer | Confirm onboard audio is off and `isolcpus=3` is in `cmdline.txt`, then reboot. Try `pwm_bits: 10`. |
+| Bottom half of each panel wrong / garbled | The `E` address line is not connected. 64x64 panels need it; the Adafruit HAT does not wire it by default — see *Hardware*. |
+| Panel shows only 32 rows, or doubled rows | Wrong addressing for your panel. Try `row_address_type: 1` (AB-addressed 64x64 panels). |
 | Stray or ghost pixels | Raise `gpio_slowdown` one step at a time. |
 | Only the left panel lights | `chain_length` must be 2, and panel 1's **OUT** must feed panel 2's **IN**. |
 | Second panel shows the left half | The chain order is reversed — swap the ribbon cables. |

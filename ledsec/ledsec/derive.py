@@ -12,6 +12,24 @@ from .cwe_names import short as cwe_short
 
 SEV_RANK = {"CRITICAL": 4, "HIGH": 3, "MODERATE": 2, "MEDIUM": 2, "LOW": 1, "UNKNOWN": 0}
 
+#: The time windows the AppSec Pulse screen steps through, in order.
+PULSE_WINDOWS = ["24h", "7d", "30d", "1y"]
+
+#: Suffix shown on the count tiles, and the label on the volume sparkline.
+WINDOW_LABEL = {"24h": "24H", "7d": "7D", "30d": "30D", "1y": "1Y"}
+WINDOW_SERIES_LABEL = {
+    "24h": "24-HOUR VOLUME",
+    "7d": "7-DAY VOLUME",
+    "30d": "30-DAY VOLUME",
+    "1y": "12-MONTH VOLUME",
+}
+
+#: Which KEV counter backs each window. KEV carries every dateAdded back to
+#: 2021, so all four are exact with no extra requests.
+_KEV_WINDOW_KEY = {"24h": "added_24h", "7d": "added_7d", "30d": "added_30d",
+                   "1y": "added_365d"}
+_KEV_SERIES = {"24h": "daily", "7d": "daily", "30d": "daily", "1y": "monthly"}
+
 
 def _epss_for(data, cve):
     row = ((data.get("epss") or {}).get("by_cve") or {}).get(cve or "")
@@ -47,6 +65,47 @@ def pulse(data: dict) -> dict:
         "headline": headline,
         "catalog": kev.get("catalog_version", ""),
     }
+
+
+def pulse_window(data: dict, window: str) -> dict | None:
+    """The four pulse tiles for one time window.
+
+    Returns None when the window has no advisory data behind it yet - the 1y
+    block is walked on a slow cadence, so it is legitimately absent on a cold
+    first boot rather than zero.
+    """
+    adv = data.get("advisories") or {}
+    kev = data.get("kev") or {}
+    block = (adv.get("windows") or {}).get(window)
+    if not block:
+        return None
+
+    kev_count = kev.get(_KEV_WINDOW_KEY.get(window, "added_24h"))
+    kev_series = kev.get(_KEV_SERIES.get(window, "daily")) or []
+    if window == "7d":
+        kev_series = kev_series[-7:]
+
+    return {
+        "window": window,
+        "label": WINDOW_LABEL.get(window, window.upper()),
+        "series_label": WINDOW_SERIES_LABEL.get(window, "VOLUME"),
+        "advisories": block.get("count", 0),
+        "crit_high_pct": block.get("crit_high_pct", 0),
+        "series": block.get("series") or [],
+        "kev": kev_count if kev_count is not None else 0,
+        "kev_known": kev_count is not None,
+        "partial": bool(block.get("partial")),
+    }
+
+
+def pulse_windows(data: dict, windows=None) -> list:
+    """Every configured window that actually has data, in order."""
+    out = []
+    for name in (windows or PULSE_WINDOWS):
+        block = pulse_window(data, name)
+        if block:
+            out.append(block)
+    return out
 
 
 def oss_list(data: dict, limit: int = 10) -> list:

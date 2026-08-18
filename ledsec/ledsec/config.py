@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import copy
+import logging
 import os
 
 try:
     import yaml
 except ImportError:  # pragma: no cover - yaml is a hard dep in production
     yaml = None
+
+log = logging.getLogger(__name__)
 
 DEFAULTS = {
     "display": {
@@ -35,6 +38,8 @@ DEFAULTS = {
         # luminance curve, so 1.0 (off) is the right default.
         "gamma": 1.0,
         "rotate": 0,
+        # Pi 5 only: 0 = RP1 RIO (default, faster), 1 = RP1 PIO (low CPU).
+        "rp1_pio": 0,
     },
     "runtime": {
         "fps": 60,
@@ -43,6 +48,8 @@ DEFAULTS = {
         "max_scene_seconds": 45,
         "transition_ms": 700,
         "transition": "crossfade",  # crossfade | push | fade_black
+        # Time windows the AppSec Pulse screen steps through, in order.
+        "pulse_windows": ["24h", "7d", "30d", "1y"],
         "ticker": True,
         "ticker_speed": 26.0,  # pixels/second
         "splash_seconds": 2.5,
@@ -73,6 +80,12 @@ DEFAULTS = {
         # when enable_nvd is true.
         "nvd_api_key": "",
         "enable_nvd": False,
+        # The 1y pulse window needs ~120 requests, so it only runs when a
+        # github_token is set ("auto"). Force with "always", disable with
+        # "never". Walked on a slow cadence and carried forward in between.
+        "advisory_year": "auto",
+        "advisory_year_refresh_seconds": 43200,
+        "advisory_year_pages": 140,
         "feeds": [
             "https://www.cisa.gov/cybersecurity-advisories/all.xml",
             "https://feeds.feedburner.com/TheHackersNews",
@@ -83,6 +96,52 @@ DEFAULTS = {
     "fonts": {"dir": ""},
     "log_level": "INFO",
 }
+
+
+#: Secrets that can come from the environment instead of the config file.
+#: Each also accepts a <VAR>_FILE variant pointing at a file holding the value,
+#: which is how Docker secrets and systemd LoadCredential= deliver them.
+SECRET_ENV = {
+    "data.github_token": "LEDSEC_GITHUB_TOKEN",
+    "data.nvd_api_key": "LEDSEC_NVD_API_KEY",
+}
+
+
+def _read_secret_file(path: str) -> str:
+    with open(path, "r", encoding="utf-8") as fh:
+        return fh.read().strip()
+
+
+def apply_env(cfg) -> dict:
+    """Overlay secrets from the environment onto a loaded config.
+
+    Precedence is <VAR>_FILE, then <VAR>, then whatever the YAML held. The
+    file form is preferred because a value passed that way never appears in
+    `docker inspect`, `ps`, or the unit file.
+
+    Returns {config path: source} for logging, so an operator can see which
+    spot a token was actually picked up from.
+    """
+    sources = {}
+    for path, var in SECRET_ENV.items():
+        value = None
+        file_path = (os.environ.get(var + "_FILE") or "").strip()
+        if file_path:
+            try:
+                value = _read_secret_file(file_path)
+                sources[path] = var + "_FILE"
+            except OSError as exc:
+                log.warning("%s points at %s which could not be read: %s",
+                            var + "_FILE", file_path, exc)
+                value = None
+        if not value:
+            env_value = (os.environ.get(var) or "").strip()
+            if env_value:
+                value = env_value
+                sources[path] = var
+        if value:
+            cfg.set(path, value)
+    return sources
 
 
 def deep_merge(base: dict, over: dict) -> dict:
