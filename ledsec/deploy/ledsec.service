@@ -12,6 +12,11 @@ Type=simple
 # The matrix library needs root for GPIO and for realtime scheduling.
 User=root
 WorkingDirectory=/opt/ledsec
+
+# Secrets live here, not in config.yaml. The leading "-" means the unit still
+# starts if the file is absent - the board just runs without a token.
+EnvironmentFile=-/etc/ledsec/ledsec.env
+
 ExecStart=/opt/ledsec/venv/bin/python -m ledsec --config /etc/ledsec/config.yaml
 Restart=always
 RestartSec=3

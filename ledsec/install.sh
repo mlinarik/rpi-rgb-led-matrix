@@ -68,6 +68,14 @@ else
   cp "$SRC_DIR/deploy/config.yaml" "$CFG_DIR/config.yaml"
 fi
 
+# Secrets go in their own root-only file so config.yaml stays safe to share.
+if [ ! -f "$CFG_DIR/ledsec.env" ]; then
+  cp "$SRC_DIR/deploy/ledsec.env.example" "$CFG_DIR/ledsec.env"
+fi
+chown root:root "$CFG_DIR/ledsec.env"
+chmod 600 "$CFG_DIR/ledsec.env"
+chmod 640 "$CFG_DIR/config.yaml"
+
 say "Warming the data cache so the first boot has something to show"
 "$VENV/bin/python" -m ledsec --config "$CFG_DIR/config.yaml" --fetch-once || \
   echo "    (no network yet - the service will fetch on its own)"
@@ -110,6 +118,7 @@ say "Done"
 cat <<EOF
 
   Config    $CFG_DIR/config.yaml
+  Secrets   $CFG_DIR/ledsec.env   (GitHub token goes here, then restart)
   Logs      journalctl -u ledsec -f
   Restart   sudo systemctl restart ledsec
 

@@ -197,6 +197,8 @@ Everything is controlled through environment variables (see
 | `LEDSEC_SCENE` | *(unset)* | lock the board to one screen, e.g. `new_kev` |
 | `LEDSEC_PULSE_WINDOWS` | `24h,7d,30d,1y` | time windows the pulse screen steps through |
 | `LEDSEC_GITHUB_TOKEN` | *(unset)* | raises the advisory rate limit; required for the `1y` window |
+| `LEDSEC_GITHUB_TOKEN_FILE` | *(unset)* | path to a file holding the token — for Docker secrets; keeps it out of `docker inspect` |
+| `LEDSEC_NVD_API_KEY` | *(unset)* | only used when `data.enable_nvd` is on |
 | `LEDSEC_BRIGHTNESS` | *(unset)* | override brightness (cosmetic only in `web` mode) |
 | `LEDSEC_CACHE_DIR` | `/data/cache` | where fetched feed JSON is cached; mount a volume here to persist it |
 | `LEDSEC_CONFIG` | `/etc/ledsec/config.yaml` | mount your own file over this path to override scene order, feeds, etc. |
@@ -209,6 +211,57 @@ current frame is available at `/frame.jpg` for scripts or monitoring.
 
 Published to `harbor.mlinarik.com/mlinarik/ledsec` as `:latest` and pinned
 version tags (e.g. `:1.0.0`, matching `ledsec/__init__.py`).
+
+## Adding a GitHub token
+
+Only needed for the **1y** pulse window (see below). Create one at
+<https://github.com/settings/tokens> — a *classic* token with **no scopes
+ticked** is enough, since the advisory API is public and the token only lifts
+the rate limit from 60 to 5000 requests/hour.
+
+Pick whichever spot matches how you run it:
+
+**On the Pi** — `/etc/ledsec/ledsec.env`, created by the installer as
+root-only `0600`. This is why secrets live there instead of in `config.yaml`:
+the config stays safe to copy around, diff, and paste into a bug report.
+
+```bash
+sudo nano /etc/ledsec/ledsec.env      # LEDSEC_GITHUB_TOKEN=ghp_...
+sudo systemctl restart ledsec
+```
+
+**In Docker** — a `.env` file next to `docker-compose.yml`, which Compose
+reads automatically and which is gitignored:
+
+```bash
+cp .env.example .env                  # then fill in LEDSEC_GITHUB_TOKEN
+docker compose up -d
+```
+
+**As a real secret** — anywhere a token is delivered as a file, point
+`LEDSEC_GITHUB_TOKEN_FILE` at it and the value never lands in an env var at
+all. `docker-compose.yml` carries a commented Docker-secrets example.
+
+```bash
+docker run -e LEDSEC_GITHUB_TOKEN_FILE=/run/secrets/github_token ...
+```
+
+**In the config file** — `data.github_token` in `config.yaml` still works and
+is fine for a private box. The installer chmods it `0640`.
+
+Precedence is `--github-token` → `LEDSEC_GITHUB_TOKEN_FILE` →
+`LEDSEC_GITHUB_TOKEN` → `config.yaml`. The `--github-token` flag exists for
+quick one-off runs but is the *least* private option — an argv token is
+visible to anyone who can run `ps`.
+
+Whichever you choose, the board says so on startup, so a token that quietly
+failed to load is obvious rather than showing up as a mysteriously missing
+window:
+
+```
+GitHub token: loaded from LEDSEC_GITHUB_TOKEN_FILE - advisory limit 5000/hr, 1y pulse window enabled
+GitHub token: not set - advisory limit 60/hr, 1y pulse window disabled. Set ...
+```
 
 ## Pulse time windows
 

@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import copy
+import logging
 import os
 
 try:
     import yaml
 except ImportError:  # pragma: no cover - yaml is a hard dep in production
     yaml = None
+
+log = logging.getLogger(__name__)
 
 DEFAULTS = {
     "display": {
@@ -91,6 +94,52 @@ DEFAULTS = {
     "fonts": {"dir": ""},
     "log_level": "INFO",
 }
+
+
+#: Secrets that can come from the environment instead of the config file.
+#: Each also accepts a <VAR>_FILE variant pointing at a file holding the value,
+#: which is how Docker secrets and systemd LoadCredential= deliver them.
+SECRET_ENV = {
+    "data.github_token": "LEDSEC_GITHUB_TOKEN",
+    "data.nvd_api_key": "LEDSEC_NVD_API_KEY",
+}
+
+
+def _read_secret_file(path: str) -> str:
+    with open(path, "r", encoding="utf-8") as fh:
+        return fh.read().strip()
+
+
+def apply_env(cfg) -> dict:
+    """Overlay secrets from the environment onto a loaded config.
+
+    Precedence is <VAR>_FILE, then <VAR>, then whatever the YAML held. The
+    file form is preferred because a value passed that way never appears in
+    `docker inspect`, `ps`, or the unit file.
+
+    Returns {config path: source} for logging, so an operator can see which
+    spot a token was actually picked up from.
+    """
+    sources = {}
+    for path, var in SECRET_ENV.items():
+        value = None
+        file_path = (os.environ.get(var + "_FILE") or "").strip()
+        if file_path:
+            try:
+                value = _read_secret_file(file_path)
+                sources[path] = var + "_FILE"
+            except OSError as exc:
+                log.warning("%s points at %s which could not be read: %s",
+                            var + "_FILE", file_path, exc)
+                value = None
+        if not value:
+            env_value = (os.environ.get(var) or "").strip()
+            if env_value:
+                value = env_value
+                sources[path] = var
+        if value:
+            cfg.set(path, value)
+    return sources
 
 
 def deep_merge(base: dict, over: dict) -> dict:

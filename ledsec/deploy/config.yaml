@@ -82,6 +82,12 @@ data:
   # scopes lifts the GitHub advisory API from 60 to 5000 requests/hour.
   # Counting a year of advisories takes ~120 requests, which does not fit in
   # the anonymous budget; 24h/7d/30d work fine without a token.
+  #
+  # Prefer putting it in /etc/ledsec/ledsec.env (root-only 0600, read by the
+  # systemd unit) so this file stays safe to copy around and share. Env wins
+  # over the value here:
+  #   LEDSEC_GITHUB_TOKEN=ghp_...
+  #   LEDSEC_GITHUB_TOKEN_FILE=/etc/ledsec/github.token
   github_token: ""
 
   # auto   - walk the 1y window only when github_token is set (default)

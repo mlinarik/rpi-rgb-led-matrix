@@ -16,6 +16,10 @@ from . import demo as demo_mod
 from . import display as display_mod
 from .app import App
 
+log = logging.getLogger("ledsec")
+
+TOKEN_PATH = "data.github_token"
+
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(prog="ledsec", description="Security data board for LED matrices")
@@ -40,9 +44,25 @@ def parse_args(argv=None):
     p.add_argument("--pulse-windows", default=None,
                    help="comma-separated pulse windows, e.g. 24h,7d,30d,1y")
     p.add_argument("--github-token", default=None,
-                   help="GitHub token; raises the advisory rate limit and enables the 1y window")
+                   help="GitHub token. Prefer LEDSEC_GITHUB_TOKEN or "
+                        "LEDSEC_GITHUB_TOKEN_FILE - an argv token is visible in ps")
     p.add_argument("--log-level", default=None)
     return p.parse_args(argv)
+
+
+def _report_token(cfg, source: str) -> None:
+    """Say plainly whether a token was found, and from where.
+
+    Without this the only symptom of a token that did not get picked up is a
+    silently missing 1y window, which is a miserable thing to debug.
+    """
+    if (cfg.get(TOKEN_PATH) or "").strip():
+        log.info("GitHub token: loaded from %s - advisory limit 5000/hr, "
+                 "1y pulse window enabled", source or "config file")
+    else:
+        log.info("GitHub token: not set - advisory limit 60/hr, 1y pulse window "
+                 "disabled. Set LEDSEC_GITHUB_TOKEN, LEDSEC_GITHUB_TOKEN_FILE, "
+                 "or data.github_token to enable it.")
 
 
 def main(argv=None) -> int:
@@ -52,6 +72,10 @@ def main(argv=None) -> int:
     level = args.log_level or cfg.get("log_level", "INFO")
     logging.basicConfig(level=getattr(logging, str(level).upper(), logging.INFO),
                         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")
+
+    # Environment overlays the file; an explicit flag still wins over both.
+    env_sources = config_mod.apply_env(cfg)
+    token_source = env_sources.get(TOKEN_PATH, "")
 
     if args.brightness is not None:
         cfg.set("display.brightness", args.brightness)
@@ -63,7 +87,9 @@ def main(argv=None) -> int:
         cfg.set("runtime.pulse_windows",
                 [w.strip() for w in args.pulse_windows.split(",") if w.strip()])
     if args.github_token:
-        cfg.set("data.github_token", args.github_token)
+        cfg.set(TOKEN_PATH, args.github_token)
+        token_source = "--github-token"
+    _report_token(cfg, token_source)
     if args.display != "matrix":
         # Previews should show the palette as designed, not a dimmed panel.
         cfg.set("display.brightness", 100)
