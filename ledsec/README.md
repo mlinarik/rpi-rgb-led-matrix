@@ -11,9 +11,9 @@ data, and runs unattended.
 ```
 +--------------------------------+--------------------------------+
 |  APPSEC PULSE            oooooo|  panel 1        panel 2        |
-|  ADVISORIES 24H | NEW KEV 7D   |  64x64          64x64          |
-|  84             | 4            |  = one 128x64 canvas           |
-|  CRIT/HIGH      | 14-DAY VOL   |                                |
+|  ADVISORIES 7D  | NEW KEV 7D   |  64x64          64x64          |
+|  93             | 4            |  = one 128x64 canvas           |
+|  CRIT/HIGH 51%  | 7-DAY VOLUME |  window steps 24h>7d>30d>1y    |
 +--------------------------------+--------------------------------+
 |  KEV CVE-2026-8037 Progress LoadMaster * EPSS 99.3% * ...       |
 +-----------------------------------------------------------------+
@@ -23,7 +23,7 @@ data, and runs unattended.
 
 | # | Screen | Shows | Source |
 |---|--------|-------|--------|
-| 1 | **APPSEC PULSE** | Advisories in 24h, new KEV this week, critical/high share, 14-day volume sparkline | GitHub Advisory DB + CISA |
+| 1 | **APPSEC PULSE** | Advisory count, new KEV, critical/high share and a volume sparkline — stepping through **24h → 7d → 30d → 1y** | GitHub Advisory DB + CISA |
 | 2 | **OSS / PACKAGE VULNS** | Newest reviewed package advisories: ecosystem, package, CVSS, affected range | GitHub Advisory DB |
 | 3 | **NEW KEV** | Cards for the newest CISA Known Exploited entries, with remediation due date and ransomware flag | CISA KEV catalog |
 | 4 | **EXPLOIT RISK** | EPSS probability of exploitation for the CVEs landing right now, ranked | FIRST.org EPSS |
@@ -39,7 +39,8 @@ All are public and need no account. Refresh is every 15 minutes by default.
 
 - **CISA KEV** — `cisa.gov/.../known_exploited_vulnerabilities.json`
 - **GitHub Advisory Database** — `api.github.com/advisories` (60 req/hr
-  unauthenticated, which is far more than this needs; add a token to raise it)
+  unauthenticated, enough for the 24h/7d/30d windows; a token raises it to
+  5000/hr and unlocks the 1y window — see *Pulse time windows*)
 - **FIRST EPSS** — `api.first.org/data/v1/epss`
 - **NVD** — optional, off by default, for a broader CWE histogram
 - **RSS** — CISA advisories, The Hacker News, BleepingComputer, PortSwigger
@@ -102,6 +103,7 @@ display:
 
 runtime:
   scene_seconds: 20           # hold time for non-scrolling screens
+  pulse_windows: ["24h", "7d", "30d", "1y"]   # pulse screen steps these
   transition_ms: 700          # crossfade | push | fade_black
   ticker_speed: 26.0          # pixels per second
   night_mode:
@@ -193,6 +195,8 @@ Everything is controlled through environment variables (see
 | `LEDSEC_SCALE` | `6` | pixel scale of the preview image |
 | `LEDSEC_FPS` | `30` | render rate — lower than the panel default since a browser tab doesn't need 60fps |
 | `LEDSEC_SCENE` | *(unset)* | lock the board to one screen, e.g. `new_kev` |
+| `LEDSEC_PULSE_WINDOWS` | `24h,7d,30d,1y` | time windows the pulse screen steps through |
+| `LEDSEC_GITHUB_TOKEN` | *(unset)* | raises the advisory rate limit; required for the `1y` window |
 | `LEDSEC_BRIGHTNESS` | *(unset)* | override brightness (cosmetic only in `web` mode) |
 | `LEDSEC_CACHE_DIR` | `/data/cache` | where fetched feed JSON is cached; mount a volume here to persist it |
 | `LEDSEC_CONFIG` | `/etc/ledsec/config.yaml` | mount your own file over this path to override scene order, feeds, etc. |
@@ -205,6 +209,42 @@ current frame is available at `/frame.jpg` for scripts or monitoring.
 
 Published to `harbor.mlinarik.com/mlinarik/ledsec` as `:latest` and pinned
 version tags (e.g. `:1.0.0`, matching `ledsec/__init__.py`).
+
+## Pulse time windows
+
+The AppSec Pulse screen holds each time window for ~4 s, then glides one panel
+across to the next: **24h → 7d → 30d → 1y**. Every tile relabels with the
+window, so the numbers are never ambiguous about what they cover.
+
+All counts are exact rather than sampled — both advisory walks stop when they
+read past their window instead of at a fixed page budget. KEV is exact for
+free at every window, since the catalog carries every `dateAdded` back to 2021
+in the single JSON the board already downloads.
+
+Advisory volume is the constraint. GitHub publishes ~30 reviewed advisories a
+day, so:
+
+| Window | Cost | Available without a token? |
+|---|---|---|
+| 24h / 7d | shares the base walk | yes |
+| 30d | ~10 requests per refresh | yes |
+| 1y | ~120 requests, every 12 h | **no — needs `github_token`** |
+
+A year is ~11,700 records. That cannot fit in GitHub's 60 requests/hour
+anonymous ceiling, and attempting it would starve the base walk and take the
+other three windows down with it — so `data.advisory_year: auto` walks it only
+when a token is configured. With a token (5000/hour) it is free. Force it with
+`always`, disable it with `never`.
+
+If a walk is cut short for any reason, the affected window is **dropped rather
+than shown short** — an under-count on a wall board is worse than three
+windows instead of four. The same applies at boot: windows appear as their
+data lands.
+
+> **Note:** GitHub's `/advisories` endpoint ignores the `page` parameter —
+> requesting page 1 and page 2 returns the identical 100 records. All walks
+> here follow the `Link` header cursor instead. Paginating this endpoint with
+> `page=` silently double-counts.
 
 ## Layout
 

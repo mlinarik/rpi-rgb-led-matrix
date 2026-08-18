@@ -37,6 +37,10 @@ def parse_args(argv=None):
     p.add_argument("--brightness", type=int, default=None, help="override panel brightness")
     p.add_argument("--fps", type=int, default=None, help="override target frame rate")
     p.add_argument("--cache-dir", default=None, help="override the data cache directory")
+    p.add_argument("--pulse-windows", default=None,
+                   help="comma-separated pulse windows, e.g. 24h,7d,30d,1y")
+    p.add_argument("--github-token", default=None,
+                   help="GitHub token; raises the advisory rate limit and enables the 1y window")
     p.add_argument("--log-level", default=None)
     return p.parse_args(argv)
 
@@ -55,6 +59,11 @@ def main(argv=None) -> int:
         cfg.set("runtime.fps", args.fps)
     if args.cache_dir is not None:
         cfg.set("data.cache_dir", args.cache_dir)
+    if args.pulse_windows:
+        cfg.set("runtime.pulse_windows",
+                [w.strip() for w in args.pulse_windows.split(",") if w.strip()])
+    if args.github_token:
+        cfg.set("data.github_token", args.github_token)
     if args.display != "matrix":
         # Previews should show the palette as designed, not a dimmed panel.
         cfg.set("display.brightness", 100)

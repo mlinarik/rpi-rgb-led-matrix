@@ -22,6 +22,14 @@ fi
 if [ -n "${LEDSEC_BRIGHTNESS:-}" ]; then
   args="$args --brightness ${LEDSEC_BRIGHTNESS}"
 fi
+if [ -n "${LEDSEC_PULSE_WINDOWS:-}" ]; then
+  args="$args --pulse-windows ${LEDSEC_PULSE_WINDOWS}"
+fi
+# A token is what unlocks the 1y pulse window; without one the board shows
+# 24h/7d/30d. Passed via env so it never has to be baked into the image.
+if [ -n "${LEDSEC_GITHUB_TOKEN:-}" ]; then
+  args="$args --github-token ${LEDSEC_GITHUB_TOKEN}"
+fi
 
 # shellcheck disable=SC2086
 exec python -m ledsec $args "$@"

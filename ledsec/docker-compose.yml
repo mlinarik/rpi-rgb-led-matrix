@@ -14,6 +14,11 @@ services:
       LEDSEC_SCALE: "6"
       LEDSEC_FPS: "30"
       LEDSEC_LOG_LEVEL: "INFO"
+      # AppSec Pulse steps through these windows. Drop "1y" if you run without
+      # a token - it needs ~120 GitHub requests and is skipped automatically.
+      LEDSEC_PULSE_WINDOWS: "24h,7d,30d,1y"
+      # Unlocks the 1y window against live data. Leave empty for demo mode.
+      LEDSEC_GITHUB_TOKEN: "${LEDSEC_GITHUB_TOKEN:-}"
     volumes:
       - ledsec-cache:/data/cache
     restart: unless-stopped

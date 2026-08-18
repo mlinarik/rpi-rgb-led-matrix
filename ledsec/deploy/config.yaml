@@ -46,6 +46,11 @@ runtime:
   max_scene_seconds: 45
   transition_ms: 700
   transition: crossfade      # crossfade | push | fade_black
+
+  # The AppSec Pulse screen steps through these time windows in order,
+  # dwelling on each before gliding to the next. Trim the list to shorten it.
+  # 1y only appears when a github_token is set (see data.advisory_year).
+  pulse_windows: ["24h", "7d", "30d", "1y"]
   ticker: true
   ticker_speed: 26.0         # pixels per second
   splash_seconds: 2.5
@@ -73,9 +78,18 @@ data:
   http_timeout: 20
   user_agent: "ledsec/1.0 LED status board"
 
-  # Optional. A classic PAT with no scopes lifts the GitHub advisory API from
-  # 60 to 5000 requests/hour. Not required at a 15 minute refresh.
+  # Optional, but required for the 1y pulse window. A classic PAT with no
+  # scopes lifts the GitHub advisory API from 60 to 5000 requests/hour.
+  # Counting a year of advisories takes ~120 requests, which does not fit in
+  # the anonymous budget; 24h/7d/30d work fine without a token.
   github_token: ""
+
+  # auto   - walk the 1y window only when github_token is set (default)
+  # always - walk it regardless (will exhaust the anonymous rate limit)
+  # never  - never walk it; the pulse screen shows 24h/7d/30d only
+  advisory_year: auto
+  advisory_year_refresh_seconds: 43200   # 12h; the yearly total moves slowly
+  advisory_year_pages: 140
 
   # NVD is only consulted for CWE trends, and is off by default because the
   # unauthenticated rate limit is punishing. Get a free key at

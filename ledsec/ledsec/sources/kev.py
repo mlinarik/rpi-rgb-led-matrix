@@ -56,6 +56,24 @@ class KevSource(Source):
             day = today - dt.timedelta(days=i)
             daily.append(sum(1 for e in entries if e["_added_ord"] == day.toordinal()))
 
+        # 12 calendar months, oldest first, for the 1-year pulse window. The
+        # catalog carries every dateAdded back to 2021, so this is exact.
+        months = []
+        cursor = today.replace(day=1)
+        for _ in range(12):
+            months.append((cursor.year, cursor.month))
+            cursor = (cursor - dt.timedelta(days=1)).replace(day=1)
+        months.reverse()
+        slot = {ym: i for i, ym in enumerate(months)}
+        monthly = [0] * 12
+        for e in entries:
+            if not e["_added_ord"]:
+                continue
+            day = dt.date.fromordinal(e["_added_ord"])
+            i = slot.get((day.year, day.month))
+            if i is not None:
+                monthly[i] += 1
+
         overdue = 0
         for e in entries:
             due = _date(e["due"])
@@ -70,6 +88,8 @@ class KevSource(Source):
             "added_24h": added_within(1),
             "added_7d": added_within(7),
             "added_30d": added_within(30),
+            "added_365d": added_within(365),
+            "monthly": monthly,
             "ransomware_total": sum(1 for e in entries if e["ransomware"]),
             "overdue": overdue,
             "daily": daily,

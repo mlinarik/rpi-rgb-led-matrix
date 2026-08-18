@@ -43,6 +43,8 @@ DEFAULTS = {
         "max_scene_seconds": 45,
         "transition_ms": 700,
         "transition": "crossfade",  # crossfade | push | fade_black
+        # Time windows the AppSec Pulse screen steps through, in order.
+        "pulse_windows": ["24h", "7d", "30d", "1y"],
         "ticker": True,
         "ticker_speed": 26.0,  # pixels/second
         "splash_seconds": 2.5,
@@ -73,6 +75,12 @@ DEFAULTS = {
         # when enable_nvd is true.
         "nvd_api_key": "",
         "enable_nvd": False,
+        # The 1y pulse window needs ~120 requests, so it only runs when a
+        # github_token is set ("auto"). Force with "always", disable with
+        # "never". Walked on a slow cadence and carried forward in between.
+        "advisory_year": "auto",
+        "advisory_year_refresh_seconds": 43200,
+        "advisory_year_pages": 140,
         "feeds": [
             "https://www.cisa.gov/cybersecurity-advisories/all.xml",
             "https://feeds.feedburner.com/TheHackersNews",
