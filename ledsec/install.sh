@@ -33,12 +33,22 @@ apt-get install -y --no-install-recommends \
   git build-essential python3-dev python3-venv python3-pip \
   libjpeg-dev zlib1g-dev libfreetype6-dev pkg-config
 
+# ledsec ships inside a checkout of the matrix library, so if the parent
+# directory already is one, build that rather than cloning a second copy.
+PARENT_DIR="$(cd "$SRC_DIR/.." && pwd)"
+if [ -f "$PARENT_DIR/lib/Makefile" ] && [ -d "$PARENT_DIR/bindings/python" ]; then
+  LIB_DIR="$PARENT_DIR"
+  echo "    using the matrix library already at $LIB_DIR"
+fi
+
 if [ "$SKIP_LIB" -eq 0 ]; then
-  say "Fetching hzeller/rpi-rgb-led-matrix"
-  if [ -d "$LIB_DIR/.git" ]; then
-    git -C "$LIB_DIR" pull --ff-only
-  else
-    git clone --depth 1 https://github.com/hzeller/rpi-rgb-led-matrix "$LIB_DIR"
+  if [ ! -f "$LIB_DIR/lib/Makefile" ]; then
+    say "Fetching hzeller/rpi-rgb-led-matrix"
+    if [ -d "$LIB_DIR/.git" ]; then
+      git -C "$LIB_DIR" pull --ff-only
+    else
+      git clone --depth 1 https://github.com/hzeller/rpi-rgb-led-matrix "$LIB_DIR"
+    fi
   fi
   say "Building the matrix library"
   make -C "$LIB_DIR/lib" -j"$(nproc)"

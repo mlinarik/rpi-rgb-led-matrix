@@ -52,14 +52,21 @@ network never leaves a blank panel.
 
 ## Hardware
 
-- Raspberry Pi 4 or 3B+ (a Pi Zero 2 W works if you drop `fps` to 40). The
-  upstream matrix library does not support the Pi 5's GPIO controller — check
-  hzeller/rpi-rgb-led-matrix before buying one for this.
+- Raspberry Pi 4 or 3B+ (a Pi Zero 2 W works if you drop `fps` to 40).
+  **Pi 5 works too** — upstream added RP1 support; set `display.rp1_pio` to
+  `0` (RIO, faster) or `1` (PIO, very low CPU). Note that on a Pi 5 in RIO
+  mode `gpio_slowdown` can behave in reverse, so start at 2 and adjust.
 - 2 × 64x64 HUB75E panels (5 address lines, A–E), chained: **panel 1 OUT → panel
   2 IN**, with the Pi on panel 1's IN.
 - An [Adafruit RGB Matrix Bonnet or HAT](https://www.adafruit.com/product/3211)
   is strongly recommended over hand-wiring. If you hand-wire, follow
   `wiring.md` in the matrix library.
+- **The `E` address line.** 64x64 panels need a fifth address line (`E`) that
+  32x32 panels do not, and the Adafruit HAT/Bonnet does **not** connect it out
+  of the box. You have to solder the jumper on the board — the pad marked
+  `E`, bridged to GPIO 8 (or GPIO 4 on some revisions; match whichever pad
+  your board labels). Skip this and the panels light up but the bottom half of
+  each is garbled or mirrored. This is the single most common 64x64 failure.
 - **Power:** each 64x64 panel can pull ~4 A at 5 V, so budget a 5 V 10 A supply.
   Power both panels directly from that supply — never through the Pi's header —
   and tie the grounds together. This board's palette is deliberately dim, so
@@ -325,6 +332,8 @@ screen never has to know which API a number came from.
 | Symptom | Fix |
 |---|---|
 | Flicker or shimmer | Confirm onboard audio is off and `isolcpus=3` is in `cmdline.txt`, then reboot. Try `pwm_bits: 10`. |
+| Bottom half of each panel wrong / garbled | The `E` address line is not connected. 64x64 panels need it; the Adafruit HAT does not wire it by default — see *Hardware*. |
+| Panel shows only 32 rows, or doubled rows | Wrong addressing for your panel. Try `row_address_type: 1` (AB-addressed 64x64 panels). |
 | Stray or ghost pixels | Raise `gpio_slowdown` one step at a time. |
 | Only the left panel lights | `chain_length` must be 2, and panel 1's **OUT** must feed panel 2's **IN**. |
 | Second panel shows the left half | The chain order is reversed — swap the ribbon cables. |

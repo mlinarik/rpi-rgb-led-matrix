@@ -38,6 +38,8 @@ DEFAULTS = {
         # luminance curve, so 1.0 (off) is the right default.
         "gamma": 1.0,
         "rotate": 0,
+        # Pi 5 only: 0 = RP1 RIO (default, faster), 1 = RP1 PIO (low CPU).
+        "rp1_pio": 0,
     },
     "runtime": {
         "fps": 60,

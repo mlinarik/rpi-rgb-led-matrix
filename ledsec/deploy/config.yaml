@@ -14,9 +14,15 @@ display:
   # adafruit-hat-pwm - same board with the PWM quality mod (pin 4 -> 18)
   hardware_mapping: regular
 
-  # Raise if the display glitches or shows stray pixels. Pi 3: 2, Pi 4: 4,
-  # Pi 5: 5. Lower is faster; go as low as stays clean.
+  # Raise if the display glitches or shows stray pixels. Pi 3: 2, Pi 4: 4.
+  # Lower is faster; go as low as stays clean. On a Pi 5 in RIO mode this can
+  # work in reverse - raising it may *help* - so try 2 first and adjust.
   gpio_slowdown: 4
+
+  # Pi 5 only, ignored on older boards:
+  #   0 = RP1 RIO backend (default) - faster, higher CPU
+  #   1 = RP1 PIO backend           - very low CPU
+  rp1_pio: 0
 
   # 11 bits gives noticeably smoother dark gradients than the default 11->8,
   # at a small refresh-rate cost. Drop to 9 or 10 if you see flicker.
