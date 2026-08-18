@@ -1,0 +1,22 @@
+# Local testing: docker compose up
+# Open http://localhost:8080 to watch the board.
+services:
+  ledsec:
+    build: .
+    image: harbor.mlinarik.com/mlinarik/ledsec:latest
+    ports:
+      - "8080:8080"
+    environment:
+      # Bundled sample data, no outbound network - good for a first look.
+      # Set to "false" to pull the real CISA/GitHub/EPSS/RSS feeds instead.
+      LEDSEC_DEMO: "true"
+      LEDSEC_PORT: "8080"
+      LEDSEC_SCALE: "6"
+      LEDSEC_FPS: "30"
+      LEDSEC_LOG_LEVEL: "INFO"
+    volumes:
+      - ledsec-cache:/data/cache
+    restart: unless-stopped
+
+volumes:
+  ledsec-cache:

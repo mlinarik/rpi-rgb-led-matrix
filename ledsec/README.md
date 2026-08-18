@@ -1,0 +1,246 @@
+# ledsec
+
+A security-industry data board for two chained 64x64 RGB LED matrices driven by
+a Raspberry Pi. It starts on power-on, cycles six screens of live vulnerability
+data, and runs unattended.
+
+![all six screens](docs/screens.png)
+
+*Every screen at three moments in its cycle. `docs/motion.gif` shows the transitions and scroll timing in motion.*
+
+```
++--------------------------------+--------------------------------+
+|  APPSEC PULSE            oooooo|  panel 1        panel 2        |
+|  ADVISORIES 24H | NEW KEV 7D   |  64x64          64x64          |
+|  84             | 4            |  = one 128x64 canvas           |
+|  CRIT/HIGH      | 14-DAY VOL   |                                |
++--------------------------------+--------------------------------+
+|  KEV CVE-2026-8037 Progress LoadMaster * EPSS 99.3% * ...       |
++-----------------------------------------------------------------+
+```
+
+## The six screens
+
+| # | Screen | Shows | Source |
+|---|--------|-------|--------|
+| 1 | **APPSEC PULSE** | Advisories in 24h, new KEV this week, critical/high share, 14-day volume sparkline | GitHub Advisory DB + CISA |
+| 2 | **OSS / PACKAGE VULNS** | Newest reviewed package advisories: ecosystem, package, CVSS, affected range | GitHub Advisory DB |
+| 3 | **NEW KEV** | Cards for the newest CISA Known Exploited entries, with remediation due date and ransomware flag | CISA KEV catalog |
+| 4 | **EXPLOIT RISK** | EPSS probability of exploitation for the CVEs landing right now, ranked | FIRST.org EPSS |
+| 5 | **CWE / VULN TRENDS** | Which weakness classes dominate the current window | GitHub Advisory DB (or NVD) |
+| 6 | **THREAT OF THE DAY** | One spotlight item, chosen daily by exploitation probability and confirmed exploitation | all of the above |
+
+A ticker runs continuously along the bottom across every screen and through
+every transition.
+
+## Data sources
+
+All are public and need no account. Refresh is every 15 minutes by default.
+
+- **CISA KEV** — `cisa.gov/.../known_exploited_vulnerabilities.json`
+- **GitHub Advisory Database** — `api.github.com/advisories` (60 req/hr
+  unauthenticated, which is far more than this needs; add a token to raise it)
+- **FIRST EPSS** — `api.first.org/data/v1/epss`
+- **NVD** — optional, off by default, for a broader CWE histogram
+- **RSS** — CISA advisories, The Hacker News, BleepingComputer, PortSwigger
+  Research, for the ticker and headline
+
+Every response is cached to disk. On boot the board draws the last known data
+immediately and replaces it when the first fetch lands, so a slow or missing
+network never leaves a blank panel.
+
+## Hardware
+
+- Raspberry Pi 4 or 3B+ (a Pi Zero 2 W works if you drop `fps` to 40). The
+  upstream matrix library does not support the Pi 5's GPIO controller — check
+  hzeller/rpi-rgb-led-matrix before buying one for this.
+- 2 × 64x64 HUB75E panels (5 address lines, A–E), chained: **panel 1 OUT → panel
+  2 IN**, with the Pi on panel 1's IN.
+- An [Adafruit RGB Matrix Bonnet or HAT](https://www.adafruit.com/product/3211)
+  is strongly recommended over hand-wiring. If you hand-wire, follow
+  `wiring.md` in the matrix library.
+- **Power:** each 64x64 panel can pull ~4 A at 5 V, so budget a 5 V 10 A supply.
+  Power both panels directly from that supply — never through the Pi's header —
+  and tie the grounds together. This board's palette is deliberately dim, so
+  real draw sits well under peak, but size the supply for peak anyway.
+
+## Install
+
+On the Pi, as root:
+
+```bash
+git clone <this repo> ledsec && cd ledsec
+sudo ./install.sh
+sudo reboot
+```
+
+The installer builds the matrix library, creates a venv at `/opt/ledsec/venv`
+with the Python bindings compiled into it, installs the config to
+`/etc/ledsec/config.yaml`, warms the data cache, and enables the systemd
+service. It also disables the Pi's onboard sound and isolates CPU 3 — both are
+required for flicker-free output. Pass `--no-tune` to skip the `/boot` edits.
+
+After the reboot the board comes up on its own. First light is the splash
+screen within a couple of seconds of the service starting; real data replaces
+it as soon as the cache or the first fetch is ready.
+
+```bash
+journalctl -u ledsec -f      # logs
+sudo systemctl restart ledsec
+```
+
+## Configuration
+
+`/etc/ledsec/config.yaml`. The keys you are most likely to touch:
+
+```yaml
+display:
+  hardware_mapping: regular   # adafruit-hat if you use the Bonnet/HAT
+  gpio_slowdown: 4            # Pi 3: 2, Pi 4: 4, Pi 5: 5 - raise if glitchy
+  brightness: 55              # 40-60 is comfortable indoors
+  rotate: 0                   # 180 if mounted upside down
+
+runtime:
+  scene_seconds: 20           # hold time for non-scrolling screens
+  transition_ms: 700          # crossfade | push | fade_black
+  ticker_speed: 26.0          # pixels per second
+  night_mode:
+    enabled: true
+    start: "22:30"
+    end: "07:00"
+    brightness: 22
+
+scenes:                       # reorder or delete freely
+  - appsec_pulse
+  - oss_vulns
+  - new_kev
+  - exploit_risk
+  - cwe_trends
+  - threat_of_day
+```
+
+Restart the service after editing.
+
+## How the motion works
+
+The brief was smooth and easy on the eyes, which drove four decisions:
+
+- **Nothing scrolls continuously except the ticker.** Lists and cards use
+  dwell-then-glide: each item sits still for 2.4–3.2 s so it can actually be
+  read, then eases one row or one card across with a cubic ease-in-out. Reading
+  a moving target is what makes these boards tiring.
+- **Sub-pixel sampling.** Motion is computed in fractional pixels and sampled by
+  blending the two neighbouring pixel positions (`render.crop_smooth`). A
+  half-pixel offset renders as a 50/50 blend instead of snapping to the next
+  LED, so a 26 px/s scroll glides rather than stepping. Text is crisp when
+  still and smooth when moving.
+- **Everything expensive is drawn once.** Each screen renders its text and
+  layout into a layer in `build()`; `render()` only moves a window over it.
+  Measured cost is 0.01–0.16 ms per frame on a desktop, which leaves a Pi
+  enormous headroom at 60 fps.
+- **A pre-attenuated palette.** No pure white, no fully saturated primaries,
+  near-black background, and 11-bit PWM for smooth low-end gradation. Blue and
+  green read hotter than red at the same value, so they are scaled down in
+  `theme.py` rather than corrected with panel brightness.
+
+Frames go to an offscreen canvas and are swapped on vsync, and the refresh rate
+is pinned with `limit_refresh_hz` so it does not drift with scene complexity.
+
+## Previewing without a Pi
+
+The renderer runs anywhere Pillow does — no matrix library needed.
+
+```bash
+pip install -r requirements.txt
+
+python -m ledsec --demo --display terminal          # live ANSI preview
+python -m ledsec --demo --display gif --out board.gif --seconds 90
+python tools/shots.py sheet.png                     # contact sheet of all screens
+
+python -m ledsec --demo --display terminal --scene new_kev   # one screen
+python -m ledsec --fetch-once                       # hit the real feeds, print a summary
+```
+
+`--demo` uses bundled sample payloads shaped exactly like the live ones, so
+anything that renders in preview renders the same on the panels.
+
+## Running in Docker
+
+There's a fourth display backend, `web`, for exactly this: it serves the
+board as an MJPEG stream instead of driving GPIO, so it works in a container
+with no attached hardware. It renders a thin bezel gutter between the two
+64px halves so the preview still reads as two chained panels.
+
+```bash
+docker compose up          # build + run, then open http://localhost:8080
+```
+
+or without Compose:
+
+```bash
+docker build -t ledsec .
+docker run --rm -p 8080:8080 -e LEDSEC_DEMO=true ledsec
+```
+
+Everything is controlled through environment variables (see
+`docker-entrypoint.sh`):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LEDSEC_DEMO` | `false` | `true` uses bundled sample data, no outbound network |
+| `LEDSEC_OFFLINE` | `false` | `true` skips the background fetch thread entirely |
+| `LEDSEC_PORT` | `8080` | port the MJPEG server listens on |
+| `LEDSEC_SCALE` | `6` | pixel scale of the preview image |
+| `LEDSEC_FPS` | `30` | render rate — lower than the panel default since a browser tab doesn't need 60fps |
+| `LEDSEC_SCENE` | *(unset)* | lock the board to one screen, e.g. `new_kev` |
+| `LEDSEC_BRIGHTNESS` | *(unset)* | override brightness (cosmetic only in `web` mode) |
+| `LEDSEC_CACHE_DIR` | `/data/cache` | where fetched feed JSON is cached; mount a volume here to persist it |
+| `LEDSEC_CONFIG` | `/etc/ledsec/config.yaml` | mount your own file over this path to override scene order, feeds, etc. |
+
+The image never builds or imports the `rgbmatrix` hardware bindings — the
+`matrix` backend imports that module lazily inside its own constructor, so a
+container that only ever selects `--display web` has no dependency on it.
+Health is exposed at `/healthz` and wired into `HEALTHCHECK`; a single
+current frame is available at `/frame.jpg` for scripts or monitoring.
+
+Published to `harbor.mlinarik.com/mlinarik/ledsec` as `:latest` and pinned
+version tags (e.g. `:1.0.0`, matching `ledsec/__init__.py`).
+
+## Layout
+
+```
+y  0.. 7   header   accent tab, screen name, position dots, stale-data pip
+y  8       hairline accent-tinted divider
+y 10..55   body     the screen's own 128x46 area
+y 56       hairline
+y 57..63   ticker   continuous, owned by the app rather than the screen
+```
+
+## Adding a screen
+
+1. Subclass `Scene` in `ledsec/scenes/`, implement `build(data)` (return `False`
+   to be skipped when there is no data) and `draw_body(frame, draw, t)`.
+2. Register it in `ledsec/scenes/__init__.py` and add an accent in
+   `ledsec/theme.py`.
+3. Add its key to `scenes:` in the config.
+
+Read data through `ledsec/derive.py` rather than the raw source payloads, so a
+screen never has to know which API a number came from.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Flicker or shimmer | Confirm onboard audio is off and `isolcpus=3` is in `cmdline.txt`, then reboot. Try `pwm_bits: 10`. |
+| Stray or ghost pixels | Raise `gpio_slowdown` one step at a time. |
+| Only the left panel lights | `chain_length` must be 2, and panel 1's **OUT** must feed panel 2's **IN**. |
+| Second panel shows the left half | The chain order is reversed — swap the ribbon cables. |
+| Colours washed out or too bright | Lower `brightness`; the palette assumes 40–60. |
+| Panels blank, service running | `journalctl -u ledsec -n 50`. A wrong `hardware_mapping` fails silently-ish. |
+| Amber pip in the top-right corner | Data is stale (a fetch failed); red means no data has ever arrived. |
+| Board stuck on the splash | No cached data and no network. Check DNS, then `python -m ledsec --fetch-once`. |
+
+## Licence
+
+The bundled BDF fonts in `fonts/` come from the X11 distribution via
+hzeller/rpi-rgb-led-matrix; see `fonts/AUTHORS` upstream for their terms.

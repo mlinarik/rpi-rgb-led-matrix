@@ -1,0 +1,13 @@
+**/__pycache__/
+**/*.pyc
+.git
+.gitignore
+fonts/.compiled/
+cache/
+_cache/
+docs/
+deploy/ledsec.service
+install.sh
+preview.gif
+shots.png
+*.md

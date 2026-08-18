@@ -1,0 +1,32 @@
+[Unit]
+Description=ledsec security data board
+Documentation=https://github.com/hzeller/rpi-rgb-led-matrix
+# Start as soon as the network stack exists rather than waiting for a lease.
+# The board draws its splash immediately and fills in with cached data, so
+# waiting for network-online would only delay first light.
+After=network.target local-fs.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# The matrix library needs root for GPIO and for realtime scheduling.
+User=root
+WorkingDirectory=/opt/ledsec
+ExecStart=/opt/ledsec/venv/bin/python -m ledsec --config /etc/ledsec/config.yaml
+Restart=always
+RestartSec=3
+TimeoutStopSec=10
+KillSignal=SIGTERM
+
+# Keep the refresh thread ahead of everything else on the box; this is what
+# stops background jobs from showing up as flicker.
+Nice=-15
+IOSchedulingClass=best-effort
+IOSchedulingPriority=2
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ledsec
+
+[Install]
+WantedBy=multi-user.target
